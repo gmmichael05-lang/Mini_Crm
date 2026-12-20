@@ -2,6 +2,15 @@
 
 A full-stack, mobile-responsive mini CRM for discovering, reviewing, and managing restaurant, café, and hotel leads sourced from OpenStreetMap via the Overpass API. React talks **only** to the Spring Boot REST API; Spring Boot is the single gateway to Supabase (managed PostgreSQL), so edits to status, review state, follow-up dates, notes, and contact details persist across refreshes and appear automatically in exported CSV files.
 
+## Submission Deliverables
+
+| Deliverable | Location |
+| --- | --- |
+| **Project Repository** | [https://github.com/gmmichael05-lang/Mini_Crm](https://github.com/gmmichael05-lang/Mini_Crm) |
+| **Collection Script & Query** | [`scripts/collect_leads.py`](scripts/collect_leads.py) & [`data/overpass_query.overpassql`](data/overpass_query.overpassql) (raw proof: [`data/raw/cebu_city.json`](data/raw/cebu_city.json)) |
+| **Final CSV Dataset** | [`data/leads.csv`](data/leads.csv) (210 unique locations across Restaurant, Cafe, and Hotel) |
+| **Setup & Run Guide** | [`README.md`](README.md) (this file) |
+
 ## Architecture
 
 ```text
@@ -50,18 +59,26 @@ Mini_Crm/
 - **Python 3.10+** (uses stdlib `urllib` fallback; `pip install requests` is optional)
 - A **Supabase** project (free tier works)
 
-## Setup & Run Guide
+## Setup & Run Guide (Step-by-Step from a Clean Clone)
+
+### 0. Clone the Repository
+
+```bash
+git clone https://github.com/gmmichael05-lang/Mini_Crm.git
+cd Mini_Crm
+```
 
 ### 1. Database Setup (Supabase Postgres)
 
-1. Create a new Supabase project.
-2. Open the **SQL Editor** and run the contents of [`db/schema.sql`](db/schema.sql).
-   - *(If you already created the `leads` table earlier, run [`db/migration_002_prototype_features.sql`](db/migration_002_prototype_features.sql) instead.)*
-3. Go to **Connect** (top bar) → **Session pooler** and copy your host, port (`5432`), database (`postgres`), and user (`postgres.<project-ref>`).
+1. Sign in to [supabase.com/dashboard](https://supabase.com/dashboard) and click **New project**.
+2. Save the **Database Password** you choose (letters and numbers are safest).
+3. In the left sidebar, open **SQL Editor → + New query**, paste the full contents of [`db/schema.sql`](db/schema.sql), and click **Run** (`Success. No rows returned`).
+   - *(If you already created `leads` with an earlier schema version, run [`db/migration_002_prototype_features.sql`](db/migration_002_prototype_features.sql) instead.)*
+4. Click **Connect** in the top project bar, switch Method to **Session pooler** (do not use Direct connection or Transaction pooler), and click **View parameters** to copy your **Host** and **User**.
 
 ### 2. Environment Configuration
 
-Copy the template and fill in your real Supabase values locally:
+Copy the template in the repository root and fill in your real Supabase values (**without quotes**):
 
 ```bash
 cp .env.example .env
@@ -73,15 +90,15 @@ On Windows PowerShell:
 Copy-Item .env.example .env
 ```
 
-Required variables in `.env`:
+Edit `.env` so it matches this exact format (make sure `:5432/postgres?sslmode=require` stays at the end of `SUPABASE_DB_URL`):
 
-| Variable | Description |
+| Variable | Exact Format / Example |
 | --- | --- |
 | `SUPABASE_DB_URL` | `jdbc:postgresql://aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require` |
 | `SUPABASE_DB_USER` | `postgres.<project-ref>` |
-| `SUPABASE_DB_PASSWORD` | Database password set when creating the Supabase project |
-| `SERVER_PORT` | Optional (default `8080`) |
-| `CORS_ORIGINS` | Optional comma-separated allowed origins (default `http://localhost:5173`) |
+| `SUPABASE_DB_PASSWORD` | Your Supabase database password |
+| `SERVER_PORT` | `8080` (optional) |
+| `CORS_ORIGINS` | `http://localhost:5173` (optional comma-separated origins) |
 
 > **Frontend env (optional):** Copy `frontend/.env.example` to `frontend/.env` only if deploying or pointing to a non-proxied API URL (`VITE_API_URL=https://your-api.example.com/api`). Never put database secrets in `frontend/.env`.
 
@@ -92,40 +109,56 @@ pip install requests   # optional; script falls back to Python urllib if omitted
 python scripts/collect_leads.py
 ```
 
-### 4. Run the Spring Boot Backend
+### 4. Run the Spring Boot Backend (Terminal 1)
+
+On macOS / Linux:
 
 ```bash
 cd backend
 ./mvnw spring-boot:run
 ```
 
-On Windows PowerShell:
+On Windows PowerShell (ensure Java 17+ is active):
 
 ```powershell
 cd backend
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"   # adjust path if JDK 17 is elsewhere
 .\mvnw.cmd spring-boot:run
 ```
 
-The API runs at `http://localhost:8080/api`.
+Wait for `Started CrmApplication in ... seconds`. The REST API is now live at `http://localhost:8080/api`.
 
 To run the automated backend integration tests (uses in-memory H2, no Supabase required):
 
 ```bash
 cd backend
-./mvnw test
+./mvnw test      # or .\mvnw.cmd test on Windows
 ```
 
-### 5. Load `data/leads.csv` into Supabase
-
-Import the 210 leads via CLI:
+### 5. Run the React Frontend (Terminal 2)
 
 ```bash
-curl -F "file=@data/leads.csv" http://localhost:8080/api/leads/import
+cd frontend
+npm install
+npm run dev
 ```
 
-Or click **Import businesses** in the UI to preview rows (`Ready` / `Duplicate` / `Missing city`) before importing.
+Open **`http://localhost:5173`** in your browser.
+*(To preview on a mobile phone over local Wi-Fi, run `npm run dev -- --host` and open the printed `Network:` URL on your phone.)*
 
-Optional SQL integrity check in Supabase:
+### 6. Load `data/leads.csv` into Supabase
+
+Choose either option once both backend and frontend are running:
+
+- **Option A (Web UI):** Open `http://localhost:5173` → click **Import businesses** → select `data/leads.csv` → review the preview (`210 ready`) → click **Import 210 valid rows**.
+- **Option B (CLI):** Run from the repository root (`Mini_Crm/`):
+
+  ```bash
+  curl -F "file=@data/leads.csv" http://localhost:8080/api/leads/import
+  ```
+  *(On Windows PowerShell, use `curl.exe -F "file=@data/leads.csv" http://localhost:8080/api/leads/import`.)*
+
+Optional SQL integrity check in Supabase **SQL Editor**:
 
 ```sql
 select count(*) as total,
@@ -136,16 +169,6 @@ select count(*) as total,
        count(*) filter (where reviewed = false) as pending_review
 from leads;
 ```
-
-### 6. Run the React Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173`. To test on a mobile phone over local Wi-Fi, run `npm run dev -- --host` and open the printed network URL on your phone.
 
 ## Mobile Phone Web Responsiveness
 
